@@ -101,10 +101,27 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
 }
 
 void gl_swap_surface(gl_render_window_t* bundle) {
-    if(bundle->nativeSurface != NULL) {
-        ANativeWindow_release(bundle->nativeSurface);
+    int32_t nativeWindowWidth = ANativeWindow_getWidth(pojav_environ->pojavWindow);
+    int32_t nativeWindowHeight = ANativeWindow_getHeight(pojav_environ->pojavWindow);
+    /*
+     * In some cases (see MinecraftGLSurface.start(), android kills the surface automatically for
+     * us, if we try to release/destroy it, we SIGSEGV. Check if we are -19x-19 or some other
+     * invalid value and skip the SIGSEGV.
+     * No clue if this is actually a memory leak but even if it was, it would only ever become an
+     * issue if someone spammed reopen floating window thousands of times, which isn't likely.
+     */
+
+    if ((nativeWindowWidth > 0) || (nativeWindowHeight > 0)) {
+        LOGW("Native surface dimensions (%d x %d)\n",
+             nativeWindowWidth, nativeWindowHeight);
+        if (bundle->nativeSurface != NULL) {
+            ANativeWindow_release(bundle->nativeSurface);
+        }
+        if (bundle->surface != NULL) eglDestroySurface_p(g_EglDisplay, bundle->surface);
+    } else {
+        LOGW("Native surface dimensions (%d x %d) are invalid! Assuming given nativeSurface is bad.\n",
+             nativeWindowWidth, nativeWindowHeight);
     }
-    if(bundle->surface != NULL) eglDestroySurface_p(g_EglDisplay, bundle->surface);
     if(bundle->newNativeSurface != NULL) {
         LOGI("Switching to new native surface");
         bundle->nativeSurface = bundle->newNativeSurface;
